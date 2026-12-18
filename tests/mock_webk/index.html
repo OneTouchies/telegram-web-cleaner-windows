@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Telegram Web K (mock for tests)</title>
+<style>
+html,body{margin:0;height:100%;font:14px Arial,sans-serif;color:#000}
+#page-chats{display:none;height:100vh}
+body.logged #page-chats{display:flex}
+#auth-pages{display:none;padding:40px}
+body.auth #auth-pages{display:block}
+#column-left{position:relative;width:420px;height:100vh;border-right:1px solid #ccc;display:flex;flex-direction:column;background:#fff}
+.sidebar-header{height:56px;flex:none;display:flex;align-items:center;gap:8px;padding:0 10px;border-bottom:1px solid #ddd;box-sizing:border-box}
+.sidebar-tools-button{width:32px;height:32px;cursor:pointer;background:#eee;text-align:center;line-height:32px}
+#folders-container{flex:none}
+#chatlist-container{flex:1;position:relative;overflow:hidden}
+.scrollable{position:absolute;left:0;top:0;right:0;bottom:0;overflow-y:auto}
+.chatlist-chat{display:block;height:72px;box-sizing:border-box;padding:8px 12px;border-bottom:1px solid #eee;position:relative;color:#000;text-decoration:none;overflow:hidden}
+.chatlist-chat.menu-open{background:#cde}
+archive-dialog{display:block}
+.dialog-avatar{position:absolute;left:10px;top:12px;width:48px;height:48px;border-radius:50%;background:#9ab}
+.dialog-title,.dialog-subtitle{margin-left:60px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.message-time{float:right;color:#888}
+#chats-archived-container{display:none;position:absolute;left:0;top:0;right:0;bottom:0;background:#fff;z-index:5;flex-direction:column}
+body.arch #chats-archived-container{display:flex}
+.arch-wrap{flex:1;position:relative}
+#search-container{display:none;position:absolute;left:0;top:56px;right:0;bottom:0;background:#fff;z-index:3}
+#search-container.active{display:block}
+.btn-menu{position:fixed;background:#fff;border:1px solid #aaa;z-index:100;min-width:190px;box-shadow:0 2px 8px #0003}
+.btn-menu-item{padding:8px 12px;cursor:pointer}
+.btn-menu-item.danger{color:#c33}
+.popup{position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,.4);z-index:200;display:flex;align-items:center;justify-content:center}
+.popup-container{background:#fff;padding:20px;width:360px;border-radius:8px}
+.popup-title{font-weight:bold;font-size:18px;margin-bottom:10px}
+.popup-peer-checkbox-row{display:flex;align-items:center;gap:10px;margin:12px 0}
+.checkbox-field{display:inline-block;cursor:pointer}
+.checkbox-field-input{position:absolute;opacity:0;width:0;height:0}
+.checkbox-box{display:inline-block;width:22px;height:22px;border:2px solid #888;border-radius:4px;vertical-align:middle}
+.checkbox-field-input:checked+.checkbox-box{background:#37f}
+.popup-buttons{display:flex;gap:10px;justify-content:flex-end;margin-top:14px}
+.popup-button{padding:8px 14px;border:0;background:#eee;text-transform:uppercase;cursor:pointer}
+.popup-button.danger{color:#fff;background:#d33}
+#column-center{flex:1;position:relative;min-height:100vh}
+.topbar{height:56px;display:flex;justify-content:space-between;align-items:center;padding:0 12px;border-bottom:1px solid #ddd;box-sizing:border-box}
+.chat-utils{display:flex;gap:8px}
+.chat-utils .btn-icon{width:32px;height:32px;border:0;background:#eee;cursor:pointer}
+.chatlist-chat.active{background:#def}
+.tgico{font-family:monospace}
+</style></head>
+<body>
+<div id="auth-pages"><h1>Log in to Telegram by QR Code</h1></div>
+<div id="page-chats">
+  <div id="column-left" class="chatlist-container sidebar sidebar-left">
+    <div class="sidebar-header"><div class="sidebar-tools-button btn-menu-toggle">&#9776;</div><input class="input-search" placeholder="Search"></div>
+    <div id="folders-container"></div>
+    <div id="chatlist-container"><div class="scrollable" id="main-scroll"></div></div>
+    <div id="search-container" class="sidebar-search"><div class="chatlist-chat" data-peer-id="999999"><span class="peer-title">SEARCH DECOY</span></div></div>
+    <div id="chats-archived-container">
+      <div class="sidebar-header"><button class="sidebar-close-button">&larr;</button><b>Archived Chats</b></div>
+      <div class="arch-wrap"><div class="scrollable" id="arch-scroll"></div></div>
+    </div>
+  </div>
+  <div id="column-center"></div>
+</div>
+<script>
+customElements.define('archive-dialog', class extends HTMLElement {});
+const Q = new URLSearchParams(location.search);
+const cfg = {delay: 150, internals: Q.get('internals') !== '0', failRemoval: [], failRemovalOnce: [], noAlso: [],
+             titleMismatch: [], bump: [], pageSize: 20, hideArchiveRow: false,
+             ctxHide: [], headerHide: [], wrongOpen: [], lang: 'en', shortLabels: false, flat: false, glyphs: true,
+             noCtxMenu: [], noHeaderButton: false};
+let D = null, loaded = {main: 0, archive: 0}, arch = false, logEntries = [], failedOnce = new Set(), menuCtx = null, currentChat = null;
+function gen(n) {
+  const chats = [];
+  chats.push({id: 1000, title: 'Saved Messages', preview: 'my notes', type: 'user', pinned: true});
+  chats.push({id: 777000, title: 'Telegram', preview: 'Login code', type: 'user', pinned: true});
+  let u = 2000, b = 3000, g = 4000, c = 5000;
+  const names = ['Alice', 'Bob', 'Carol', 'Dave', 'Eve', 'Frank', 'Grace', 'Heidi'];
+  for (let i = 0; i < n; i++) {
+    const k = i % 5;
+    if (k === 0) chats.push({id: u++, title: names[i % names.length] + ' ' + i, preview: 'hello ' + i, type: 'user'});
+    else if (k === 1) chats.push({id: b++, title: 'Bot' + i + '_bot', preview: '/start', type: 'bot'});
+    else if (k === 2) chats.push({id: -(g++), title: 'Group ' + i, preview: 'msg ' + i, type: 'group'});
+    else if (k === 3) chats.push({id: -(c++), title: 'Channel ' + i, preview: 'post ' + i, type: 'channel'});
+    else chats.push({id: u++, title: 'Friend ' + i, preview: 'yo ' + i, type: 'user'});
+  }
+  return chats;
+}
+function reset(o) {
+  o = o || {};
+  D = gen(o.n || 40);
+  const extra = o.extra || [];
+  extra.forEach(e => D.push(e));
+  const na = o.archive == null ? 8 : o.archive, ar = gen(na).filter(x => x.id !== 1000 && x.id !== 777000);
+  ar.forEach(x => { x.archived = true; x.id = x.id > 0 ? x.id + 50000 : x.id - 50000; x.title = 'Arch ' + x.title; D.push(x); });
+  Object.assign(cfg, {failRemoval: [], failRemovalOnce: [], noAlso: [], titleMismatch: [], bump: [],
+                      ctxHide: [], headerHide: [], wrongOpen: [], lang: 'en', shortLabels: false, flat: false, glyphs: true,
+                      noCtxMenu: [], noHeaderButton: false});
+  failedOnce = new Set(); logEntries = []; arch = false; document.body.classList.remove('arch');
+  currentChat = null; document.getElementById('column-center').innerHTML = '';
+  loaded = {main: cfg.pageSize, archive: cfg.pageSize};
+  render();
+}
+function peerOf(id) { return D.find(x => x.id === id); }
+function rowHtml(c, i) {
+  const t = c.emoji ? 'Emoji <img class="emoji" alt="' + c.emoji + '"> ' + c.title : c.title;
+  return '<a class="chatlist-chat chatlist-chat-abitbigger' + (c.pinned ? ' is-pinned' : '') + (c.muted ? ' is-muted' : '') + (c.id === currentChat ? ' active' : '') +
+    '" data-peer-id="' + c.id + '" href="#' + c.id + '"><div class="dialog-avatar"></div><div class="dialog-title">' +
+    '<span class="user-title"><span class="peer-title"><span class="peer-title-inner">' + t + '</span></span></span>' +
+    '<span class="dialog-title-details"><span class="message-time">12:' + String(i % 60).padStart(2, '0') + '</span></span></div>' +
+    '<div class="dialog-subtitle"><span class="user-last-message">' + c.preview + '</span></div></a>';
+}
+function render() {
+  const main = D.filter(c => !c.archived), ar = D.filter(c => c.archived);
+  const ms = document.getElementById('main-scroll'), as = document.getElementById('arch-scroll');
+  if (arch) {
+    ms.innerHTML = '';
+    as.innerHTML = ar.slice(0, loaded.archive).map(rowHtml).join('');
+  } else {
+    as.innerHTML = '';
+    let h = '';
+    if (ar.length && !cfg.hideArchiveRow) h += '<archive-dialog class="chatlist-chat chatlist-chat-abitbigger" role="link"><div class="dialog-title">Archived Chats</div><div class="dialog-subtitle">' + ar.length + ' chats</div></archive-dialog>';
+    h += main.slice(0, loaded.main).map(rowHtml).join('');
+    ms.innerHTML = h;
+  }
+}
+function onScroll(e) {
+  const s = e.target;
+  if (s.scrollTop + s.clientHeight < s.scrollHeight - 80) return;
+  const key = s.id === 'arch-scroll' ? 'archive' : 'main';
+  const total = D.filter(c => !!c.archived === (key === 'archive')).length;
+  if (loaded[key] >= total) return;
+  setTimeout(() => { loaded[key] += cfg.pageSize; const top = s.scrollTop; render(); s.scrollTop = top; }, 250);
+}
+document.getElementById('main-scroll').addEventListener('scroll', onScroll);
+document.getElementById('arch-scroll').addEventListener('scroll', onScroll);
+
+// ---- внутренние данные Web K (rootScope / apiManagerProxy)
+if (cfg.internals) {
+  window.rootScope = {get myId() { return 1000; }};
+  window.apiManagerProxy = {getPeer(id) {
+    const c = peerOf(Number(id));
+    if (!c) return undefined;
+    if (c.type === 'user') return {_: 'user', id: c.id, pFlags: {deleted: c.deleted || undefined}, first_name: c.title};
+    if (c.type === 'bot') return {_: 'user', id: c.id, pFlags: {bot: true}, first_name: c.title, username: c.title};
+    if (c.type === 'group') return {_: 'chat', id: c.id, pFlags: {creator: c.owner || undefined}, title: c.title};
+    if (c.type === 'supergroup') return {_: 'channel', id: c.id, pFlags: {megagroup: true, creator: c.owner || undefined}, title: c.title};
+    return {_: 'channel', id: c.id, pFlags: {broadcast: true, creator: c.owner || undefined}, title: c.title};
+  }};
+}
+
+// ---- контекстное меню
+function closeMenu() {
+  document.querySelectorAll('.btn-menu').forEach(m => m.remove());
+  document.querySelectorAll('.menu-open').forEach(r => r.classList.remove('menu-open'));
+  menuCtx = null;
+}
+function closePopup() { document.querySelectorAll('.popup').forEach(p => p.remove()); }
+// Иконки Web K — глифы шрифта tgico в области Private Use прямо в тексте элемента (как в реальном клиенте)
+const GLYPH = {open: '\uE9A1', preview: '\uE9A2', select: '\uE9A3', read: '\uE9A4', folder: '\uE9A5', pin: '\uE9A6', mute: '\uE9A7',
+               archive: '\uE9A8', block: '\uE9A9', clear: '\uE9AA', delete_chat: '\uE9AB', leave_group: '\uE9AC', leave_channel: '\uE9AC',
+               delete_group: '\uE9AB', delete_channel: '\uE9AB', call: '\uE9AD', search: '\uE9AE', delcontact: '\uE9AF'};
+const L = {
+  en: {delete_chat: 'Delete Chat', leave_group: 'Leave Group', leave_channel: 'Leave Channel', delete_group: 'Delete Group', delete_channel: 'Delete Channel',
+       ptitle: {delete_chat: 'Delete chat', leave_group: 'Leave group', leave_channel: 'Leave channel', delete_group: 'Delete group', delete_channel: 'Delete channel'},
+       also: 'Also delete for ', cancel: 'Cancel', confirmDelete: 'Delete chat', confirmLeave: 'Leave Channel', desc: 'Are you sure you want to remove '},
+  ru: {delete_chat: 'Удалить чат', leave_group: 'Покинуть группу', leave_channel: 'Покинуть канал', delete_group: 'Удалить группу', delete_channel: 'Удалить канал',
+       ptitle: {delete_chat: 'Удалить чат', leave_group: 'Покинуть группу', leave_channel: 'Покинуть канал', delete_group: 'Удалить группу', delete_channel: 'Удалить канал'},
+       also: 'Также удалить для ', cancel: 'Отмена', confirmDelete: 'Удалить чат', confirmLeave: 'Покинуть канал', desc: 'Вы уверены, что хотите удалить '}
+};
+const T = () => L[cfg.lang] || L.en;
+const ACTIONS = ['delete_chat', 'leave_group', 'leave_channel', 'delete_group', 'delete_channel'];
+function actionKey(c) {
+  if (c.type === 'user' || c.type === 'bot') return 'delete_chat';
+  if (c.type === 'channel') return c.owner ? 'delete_channel' : 'leave_channel';
+  return c.owner ? 'delete_group' : 'leave_group';
+}
+function actionItem(c) {
+  const k = actionKey(c);
+  const short = k.startsWith('leave') ? 'Leave' : 'Delete';
+  return {k: k, t: cfg.shortLabels ? short : T()[k], danger: true};
+}
+function itemHtml(x) {
+  const g = cfg.glyphs ? (GLYPH[x.k] || '\uE9B0') : '', tail = x.tail && cfg.glyphs ? '\uE9B1' : '';
+  const cls = 'btn-menu-item rp-overflow' + (x.danger ? ' danger' : '');
+  if (cfg.flat) return '<div class="' + cls + '" data-k="' + x.k + '">' + g + x.t + tail + '</div>';  // глиф и текст в одном узле
+  return '<div class="' + cls + '" data-k="' + x.k + '"><span class="tgico btn-menu-item-icon">' + g + '</span><span class="btn-menu-item-text">' + x.t + '</span>' +
+         (tail ? '<span class="tgico">' + tail + '</span>' : '') + '</div>';
+}
+function ctxItems(c) {
+  const a = [{k: 'open', t: 'Open in new tab'}, {k: 'preview', t: 'Preview'}, {k: 'select', t: 'Select'}, {k: 'read', t: 'Mark as unread'},
+             {k: 'folder', t: 'Add to Folder', tail: true}, {k: 'pin', t: c.pinned ? 'Unpin from top' : 'Pin to top'},
+             {k: 'mute', t: 'Mute'}, {k: 'archive', t: c.archived ? 'Unarchive' : 'Archive'}];
+  if (c.type === 'bot') a.push({k: 'block', t: 'Block user', danger: true});
+  if (c.type === 'user' || c.type === 'bot') a.push({k: 'clear', t: 'Clear history', danger: true});
+  if (!cfg.ctxHide.includes(c.id)) a.push(actionItem(c));
+  return a;
+}
+function headerItems(c) {
+  const a = [{k: 'call', t: 'Call'}, {k: 'mute', t: 'Mute'}, {k: 'search', t: 'Search'}, {k: 'select', t: 'Select Messages'}];
+  if (c.type === 'user') a.push({k: 'delcontact', t: 'Delete Contact', danger: true});
+  if (c.type === 'bot') a.push({k: 'block', t: 'Block user', danger: true});
+  if (c.type === 'user' || c.type === 'bot') a.push({k: 'clear', t: 'Clear History', danger: true});
+  if (!cfg.headerHide.includes(c.id)) a.push(actionItem(c));
+  return a;
+}
+function showMenu(c, items, cls, x, y, via) {
+  closeMenu();
+  menuCtx = c;
+  const m = document.createElement('div');
+  m.className = cls;
+  m.innerHTML = items.map(itemHtml).join('');
+  m.style.left = Math.max(0, Math.min(x, innerWidth - 210)) + 'px';
+  m.style.top = Math.max(0, Math.min(y, innerHeight - 40 * items.length - 20)) + 'px';
+  document.body.appendChild(m);
+  m.querySelectorAll('.btn-menu-item').forEach(it => it.addEventListener('click', () => onMenu(c, it.dataset.k, via)));
+}
+document.getElementById('column-left').addEventListener('contextmenu', ev => {
+  const row = ev.target.closest('.chatlist-chat[data-peer-id]');
+  if (!row || row.closest('#search-container')) return;
+  ev.preventDefault();
+  closeMenu();
+  const c = peerOf(Number(row.dataset.peerId));
+  if (!c || cfg.noCtxMenu.includes(c.id)) return;
+  row.classList.add('menu-open');
+  showMenu(c, ctxItems(c), 'btn-menu contextmenu active', ev.clientX, ev.clientY, 'context');
+  row.classList.add('menu-open');
+});
+document.addEventListener('mousedown', ev => { if (!ev.target.closest('.btn-menu')) closeMenu(); }, true);
+document.addEventListener('keydown', ev => {
+  if (ev.key !== 'Escape') return;
+  if (document.querySelector('.popup')) closePopup();
+  else if (document.querySelector('.btn-menu')) closeMenu();
+  else document.getElementById('search-container').classList.remove('active');
+});
+function onMenu(c, key, via) {
+  closeMenu();
+  if (ACTIONS.includes(key)) openPopup(c, key, via);
+  else logEntries.push({id: c.id, action: key, result: 'menu-click', via: via});   // любой другой пункт: движок не должен его нажимать
+}
+// ---- открытый чат и меню в его шапке
+function openChat(id) {
+  const c = peerOf(id);
+  if (!c) return;
+  const other = D.find(x => x.id !== id && !x.archived && x.id > 2000);
+  const shown = cfg.wrongOpen.includes(id) && other ? other.id : id;
+  currentChat = id;
+  document.getElementById('column-center').innerHTML = '<div class="topbar"><div class="chat-info"><span class="peer-title" data-peer-id="' + shown + '">' +
+    c.title + '</span></div><div class="chat-utils">' + (cfg.noHeaderButton ? '' : '<button class="btn-icon btn-menu-toggle" id="chat-more">&#8942;</button>') + '</div></div>';
+  document.querySelectorAll('.chatlist-chat.active').forEach(r => r.classList.remove('active'));
+  document.querySelectorAll('.chatlist-chat[data-peer-id="' + id + '"]').forEach(r => r.classList.add('active'));
+}
+document.getElementById('column-center').addEventListener('click', ev => {
+  const btn = ev.target.closest('.btn-menu-toggle');
+  if (!btn || currentChat === null) return;
+  const c = peerOf(currentChat);
+  if (!c) return;
+  const r = btn.getBoundingClientRect();
+  showMenu(c, headerItems(c), 'btn-menu bottom-left active', r.right - 200, r.bottom + 4, 'header');
+});
+function openPopup(c, action, via) {
+  const t = T(), titles = t.ptitle;
+  const shown = cfg.titleMismatch.includes(c.id) ? 'Some Other Chat' : c.title;
+  const p = document.createElement('div');
+  p.className = 'popup popup-peer popup-delete-chat active';
+  let rows = '';
+  if (action === 'delete_chat' && !cfg.noAlso.includes(c.id) && !c.deleted) rows += chk(t.also + c.title);
+  if (action === 'delete_group') rows += chk('Delete for all members');
+  if (action === 'delete_channel') rows += chk('Delete for all subscribers');
+  const confirmText = action === 'leave_channel' || action === 'delete_channel' ? t.confirmLeave : t.confirmDelete;
+  p.innerHTML = '<div class="popup-container"><div class="popup-header"><div class="popup-title">' + titles[action] + '</div></div>' +
+    '<div class="popup-description">' + t.desc + '<b>' + shown + '</b>?</div>' + rows +
+    '<div class="popup-buttons"><button class="popup-button btn danger">' + confirmText + '</button><button class="popup-button btn">' + t.cancel + '</button></div></div>';
+  document.body.appendChild(p);
+  const [ok, cancel] = p.querySelectorAll('.popup-button');
+  cancel.addEventListener('click', () => { logEntries.push({id: c.id, action, result: 'cancel', via: via}); closePopup(); });
+  ok.addEventListener('click', () => {
+    const boxes = [...p.querySelectorAll('input[type=checkbox]')].map(i => i.checked);
+    logEntries.push({id: c.id, action, result: 'confirm', boxes, via: via});
+    closePopup();
+    if (cfg.failRemoval.includes(c.id)) return;
+    if (cfg.failRemovalOnce.includes(c.id) && !failedOnce.has(c.id)) { failedOnce.add(c.id); return; }
+    setTimeout(() => remove(c.id), cfg.delay);
+  });
+}
+function chk(label) {
+  return '<div class="popup-peer-checkbox-row"><label class="checkbox-field"><input class="checkbox-field-input" type="checkbox"><span class="checkbox-box"></span></label><div class="popup-peer-checkbox-row-title">' + label + '</div></div>';
+}
+function remove(id) {
+  const i = D.findIndex(x => x.id === id);
+  if (i >= 0) D.splice(i, 1);
+  if (currentChat === id) { currentChat = null; document.getElementById('column-center').innerHTML = ''; }
+  cfg.bump.forEach(b => { const j = D.findIndex(x => x.id === b); if (j > 0) { const [x] = D.splice(j, 1); x.pinned = false; D.splice(2, 0, x); } });
+  cfg.bump = [];
+  render();
+}
+// ---- архив и меню-гамбургер
+document.getElementById('column-left').addEventListener('click', ev => {
+  if (ev.target.closest('archive-dialog')) openArchive();
+  else if (ev.target.closest('.sidebar-close-button')) closeArchive();
+  else if (ev.target.closest('.chatlist-chat[data-peer-id]') && !ev.target.closest('#search-container')) openChat(Number(ev.target.closest('.chatlist-chat[data-peer-id]').dataset.peerId));
+  else if (ev.target.closest('.sidebar-tools-button')) {
+    closeMenu();
+    const m = document.createElement('div'); m.className = 'btn-menu active';
+    m.style.left = '10px'; m.style.top = '50px';
+    m.innerHTML = ['Saved Messages', 'Archived Chats', 'Settings'].map(t => '<div class="btn-menu-item"><span class="btn-menu-item-text">' + t + '</span></div>').join('');
+    document.body.appendChild(m);
+    m.querySelectorAll('.btn-menu-item').forEach(it => it.addEventListener('click', () => { closeMenu(); if (/Archived/.test(it.textContent)) openArchive(); }));
+  }
+});
+function openArchive() { arch = true; loaded.archive = cfg.pageSize; document.body.classList.add('arch'); render(); }
+function closeArchive() { arch = false; document.body.classList.remove('arch'); loaded.main = Math.max(loaded.main, cfg.pageSize); render(); }
+document.querySelector('.input-search').addEventListener('focus', () => document.getElementById('search-container').classList.add('active'));
+
+window.__mock = {cfg, reset, log: () => logEntries, ids: () => D.map(x => x.id), has: id => !!peerOf(id),
+  state: () => ({total: D.length, main: D.filter(x => !x.archived).length, archived: D.filter(x => x.archived).length}),
+  add: c => { D.push(c); render(); }, remove: id => remove(id), titleOf: id => (peerOf(id) || {}).title,
+  login: () => { document.body.classList.remove('auth'); document.body.classList.add('logged'); render(); },
+  openSearch: () => document.getElementById('search-container').classList.add('active'),
+  menuOpen: () => !!document.querySelector('.btn-menu'), popupOpen: () => !!document.querySelector('.popup'), opened: () => currentChat};
+if (Q.get('auth') === '1') document.body.classList.add('auth'); else document.body.classList.add('logged');
+reset({n: Number(Q.get('n') || 40), archive: Q.has('a') ? Number(Q.get('a')) : 8});
+</script></body></html>

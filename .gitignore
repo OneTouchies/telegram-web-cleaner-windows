@@ -1,0 +1,65 @@
+# Python caches and test outputs
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Telegram Cleaner user data (browser sessions, account metadata, chat IDs, history)
+profiles/
+data/
+logs/
+backups/
+exports/
+diagnostics/
+TelegramCleanerWeb/
+
+# Local browser state and profiles
+browser-data/
+browser_profiles/
+chrome-data/
+chrome-profile/
+playwright/.cache/
+
+# Local configuration, secrets, and logs
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.log
+install.log
+
+# Local databases and session files
+*.session
+*.sqlite
+*.sqlite3
+*.db
+
+# Build output
+build/
+dist/
+*.spec
+release/
+
+# Temporary files
+*.tmp
+*.temp
+*.bak
+*.old
+*.swp
+
+# IDE and operating-system files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+Desktop.ini
